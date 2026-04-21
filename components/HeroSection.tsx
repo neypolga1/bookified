@@ -9,7 +9,7 @@ const HeroSection = () => {
   ]
 
   return (
-    <div className="wrapper pt-24 mb-10 md:mb-16">
+    <div className="wrapper pt-18 mb-10 md:mb-16">
       <div className="library-hero-card">
         <div className="library-hero-content">
           

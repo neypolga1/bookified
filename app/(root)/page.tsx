@@ -4,7 +4,7 @@ import { sampleBooks } from '@/lib/constatns'
 
 export default function Page() {
   return (
-    <main className='wrapper container'>
+    <main className='wrapper page-container'>
       <HeroSection />
       <div className='library-books-grid'>
         {sampleBooks.map((book) => (

@@ -1,12 +1,18 @@
 import z from 'zod';
+import {
+  MAX_FILE_SIZE,
+  ACCEPTED_PDF_TYPES,
+  MAX_IMAGE_SIZE,
+  ACCEPTED_IMAGE_TYPES,
+} from '@/lib/constatns';
 
 export const UploadSchema = z.object({
   pdfFile: z
     .instanceof(File, { message: 'PDF file is required' })
-    .refine((file) => file.type === 'application/pdf', {
+    .refine((file) => ACCEPTED_PDF_TYPES.includes(file.type), {
       message: 'File must be a PDF',
     })
-    .refine((file) => file.size <= 50 * 1024 * 1024, {
+    .refine((file) => file.size <= MAX_FILE_SIZE, {
       message: 'PDF file must be less than 50MB',
     }),
   coverImage: z
@@ -14,13 +20,13 @@ export const UploadSchema = z.object({
     .optional()
     .nullable()
     .refine(
-      (file) => !file || ['image/jpeg', 'image/png', 'image/webp'].includes(file.type),
+      (file) => !file || ACCEPTED_IMAGE_TYPES.includes(file.type),
       {
-        message: 'Cover image must be JPEG, PNG, or WebP',
+        message: 'Cover image must be JPEG, PNG, WebP, or JPG',
       }
     )
     .refine(
-      (file) => !file || file.size <= 10 * 1024 * 1024,
+      (file) => !file || file.size <= MAX_IMAGE_SIZE,
       {
         message: 'Cover image must be less than 10MB',
       }

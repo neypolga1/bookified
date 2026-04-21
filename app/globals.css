@@ -173,7 +173,7 @@
   .wrapper {
     @apply max-w-7xl px-5 mx-auto w-full;
   }
-  .container {
+  .page-container {
     @apply pt-[94px] pb-18 min-h-screen;
   }
   .navItem {
@@ -192,7 +192,7 @@
     @apply rounded-2xl bg-[var(--accent-light)];
   }
   .clerk-subscriptions {
-    @apply py-18 min-h-screen max-w-7xl px-5 mx-auto w-full flex flex-col pb-12 items-center container;
+    @apply py-18 min-h-screen max-w-7xl px-5 mx-auto w-full flex flex-col pb-12 items-center;
   }
   .page-title {
     @apply !text-3xl font-bold text-center;
