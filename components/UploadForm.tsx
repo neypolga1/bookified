@@ -8,7 +8,7 @@ import { UploadSchema, UploadFormData } from '@/lib/zod'
 import { LoadingOverlay } from './LoadingOverlay'
 import { useAuth } from '@clerk/nextjs'
 import { toast } from 'sonner'
-import { checkBookExists, createBook, saveBookSegments } from '@/lib/actions/book.actions'
+import { checkBookExists, cleanupUploadedBlobs, createBook, saveBookSegments } from '@/lib/actions/book.actions'
 import { useRouter } from 'next/navigation'
 import { parsePDFFile } from '@/lib/utils'
 import { upload } from '@vercel/blob/client'
@@ -116,8 +116,23 @@ const UploadForm = () => {
     }
 
     setIsLoading(true)
+    const uploadedBlobRefs: string[] = []
 
     try {
+      const removeUploadedFiles = async () => {
+        if (uploadedBlobRefs.length === 0) {
+          return
+        }
+
+        const cleanupResult = await cleanupUploadedBlobs(uploadedBlobRefs)
+
+        if (!cleanupResult.success) {
+          console.error('Failed to clean up uploaded blobs:', cleanupResult.error)
+        }
+
+        uploadedBlobRefs.length = 0
+      }
+
       const existingBook = await checkBookExists(data.title);
 
       if (existingBook.success === false) {
@@ -130,8 +145,9 @@ const UploadForm = () => {
 
       if(existingBook.exists && existingBook.book){
         toast.info(`A book with the title "${data.title}" already exists. Redirecting you to that book...`);
+        await removeUploadedFiles();
         form.reset();
-        router.push(`/books/${existingBook.book.slug}`);
+        router.push(`/books/${existingBook.book.data.slug}`);
         return;
       }
 
@@ -150,6 +166,7 @@ const UploadForm = () => {
         handleUploadUrl:'/api/upload',
         contentType:'application/pdf'
       });
+      uploadedBlobRefs.push(uploadedPdfBlob.pathname);
 
       let coverUrl:string;
 
@@ -161,6 +178,7 @@ const UploadForm = () => {
           contentType:coverFile.type,
         });
 
+        uploadedBlobRefs.push(uploadedCoverBlob.pathname);
         coverUrl = uploadedCoverBlob.url;
       }else {
         const response = await fetch(parsedPDF.cover);
@@ -170,6 +188,7 @@ const UploadForm = () => {
           handleUploadUrl:'/api/upload',
           contentType:'image/png',
         });
+        uploadedBlobRefs.push(uploadedCoverBlob.pathname);
         coverUrl = uploadedCoverBlob.url;
       }
 
@@ -192,6 +211,7 @@ const UploadForm = () => {
       }
       if(book.alreadyExists){
         toast.info(`A book with the title "${data.title}" already exists. Redirecting you to that book...`);
+        await removeUploadedFiles();
         form.reset();
         router.push(`/books/${book.data.slug}`);
         return;

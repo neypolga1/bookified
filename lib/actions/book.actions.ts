@@ -1,5 +1,6 @@
 'use server';
 
+import { del } from "@vercel/blob";
 import { connectToDatabase } from "@/database/mongoose";
 import { CreateBook, TextSegment } from "@/types";
 import { generateSlug, serializeData } from "../utils";
@@ -68,6 +69,25 @@ export const createBook = async (data: CreateBook) => {
         return {
             success: false,
             error: error instanceof Error ? error.message : "Failed to create book.",
+        };
+    }
+}
+
+export const cleanupUploadedBlobs = async (blobUrlsOrPathnames: string[]) => {
+    const blobsToDelete = [...new Set(blobUrlsOrPathnames.filter(Boolean))];
+
+    if (blobsToDelete.length === 0) {
+        return { success: true };
+    }
+
+    try {
+        await del(blobsToDelete);
+        return { success: true };
+    } catch (error) {
+        console.error("Error cleaning up uploaded blobs:", error);
+        return {
+            success: false,
+            error: error instanceof Error ? error.message : "Failed to clean up uploaded blobs.",
         };
     }
 }
