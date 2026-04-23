@@ -3,6 +3,7 @@ import {IBM_Plex_Serif, Mona_Sans} from "next/font/google";
 import "./globals.css";
 import NavBar from "@/components/NavBar";
 import { ClerkProvider, Show, UserButton, SignInButton, SignUpButton } from "@clerk/nextjs";
+import { Toaster } from "@/components/ui/sonner";
 
 const ibmPlexSerif = IBM_Plex_Serif({
   variable: "--font-ibm-plex-serif",
@@ -37,6 +38,7 @@ export default function RootLayout({
         <ClerkProvider>
           <NavBar />
           {children}
+          <Toaster />
         </ClerkProvider>
       </body>
     </html>

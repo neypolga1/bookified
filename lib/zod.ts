@@ -33,7 +33,7 @@ export const UploadSchema = z.object({
     .string({ message: 'Author name is required' })
     .min(1, { message: 'Author name is required' })
     .max(100, { message: 'Author name must be less than 100 characters' }),
-  voiceId: z
+  persona: z
     .string({ message: 'Please select a voice' })
     .min(1, { message: 'Please select a voice' }),
 });

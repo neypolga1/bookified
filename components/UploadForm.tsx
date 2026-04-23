@@ -6,7 +6,12 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { Upload, X, Image as ImageIcon } from 'lucide-react'
 import { UploadSchema, UploadFormData } from '@/lib/zod'
 import { LoadingOverlay } from './LoadingOverlay'
-import { Button } from './ui/button'
+import { useAuth } from '@clerk/nextjs'
+import { toast } from 'sonner'
+import { checkBookExists, cleanupUploadedBlobs, createBook, saveBookSegments } from '@/lib/actions/book.actions'
+import { useRouter } from 'next/navigation'
+import { parsePDFFile } from '@/lib/utils'
+import { upload } from '@vercel/blob/client'
 
 interface Voice {
   id: string
@@ -54,6 +59,8 @@ const UploadForm = () => {
   const [coverFileName, setCoverFileName] = useState<string | null>(null)
   const pdfInputRef = useRef<HTMLInputElement>(null)
   const coverInputRef = useRef<HTMLInputElement>(null)
+  const {userId} = useAuth();
+  const router = useRouter();
 
   const form = useForm<UploadFormData>({
     resolver: zodResolver(UploadSchema),
@@ -63,7 +70,7 @@ const UploadForm = () => {
       coverImage: null,
       title: '',
       author: '',
-      voiceId: '',
+      persona: '',
     },
   })
 
@@ -104,16 +111,134 @@ const UploadForm = () => {
   }
 
   const onSubmit = async (data: UploadFormData) => {
+    if(!userId){
+      return toast.error('You must be signed in to upload a book.')
+    }
+
+    setIsLoading(true)
+    const uploadedBlobRefs: string[] = []
+
     try {
-      setIsLoading(true)
-      console.log('Form data:', data)
-      // TODO: Implement actual file upload and book creation
-      await new Promise((resolve) => setTimeout(resolve, 2000))
-      setIsLoading(false)
+      const removeUploadedFiles = async () => {
+        if (uploadedBlobRefs.length === 0) {
+          return
+        }
+
+        const cleanupResult = await cleanupUploadedBlobs(uploadedBlobRefs)
+
+        if (!cleanupResult.success) {
+          console.error('Failed to clean up uploaded blobs:', cleanupResult.error)
+        }
+
+        uploadedBlobRefs.length = 0
+      }
+
+      const existingBook = await checkBookExists(data.title);
+
+      if (existingBook.success === false) {
+        throw new Error(
+          typeof existingBook.error === 'string'
+            ? existingBook.error
+            : 'Failed to check whether the book already exists.',
+        );
+      }
+
+      if(existingBook.exists && existingBook.book){
+        toast.info(`A book with the title "${data.title}" already exists. Redirecting you to that book...`);
+        await removeUploadedFiles();
+        form.reset();
+        router.push(`/books/${existingBook.book.data.slug}`);
+        return;
+      }
+
+      const fileTitle = data.title.replace(/\s+/g, '_').toLowerCase();
+      const pdfFile = data.pdfFile;
+
+      const parsedPDF = await parsePDFFile(pdfFile);
+
+      if(parsedPDF.content.length === 0){
+        toast.error('Failed to parse PDF . Please try again with a different file.')
+        return;
+      }
+
+      const uploadedPdfBlob = await upload(fileTitle, pdfFile, {
+        access: 'public',
+        handleUploadUrl:'/api/upload',
+        contentType:'application/pdf'
+      });
+      uploadedBlobRefs.push(uploadedPdfBlob.pathname);
+
+      let coverUrl:string;
+
+      if(data.coverImage){
+        const coverFile = data.coverImage;
+        const uploadedCoverBlob = await upload(`${fileTitle}_cover.png`, coverFile, {
+          access: 'public',
+          handleUploadUrl:'/api/upload',
+          contentType:coverFile.type,
+        });
+
+        uploadedBlobRefs.push(uploadedCoverBlob.pathname);
+        coverUrl = uploadedCoverBlob.url;
+      }else {
+        const response = await fetch(parsedPDF.cover);
+        const blob = await response.blob(); 
+        const uploadedCoverBlob = await upload(`${fileTitle}_cover.png`, blob, {
+          access: 'public',
+          handleUploadUrl:'/api/upload',
+          contentType:'image/png',
+        });
+        uploadedBlobRefs.push(uploadedCoverBlob.pathname);
+        coverUrl = uploadedCoverBlob.url;
+      }
+
+      const book = await createBook({
+        clerkId: userId,
+        title: data.title,
+        author: data.author,
+        persona: data.persona,
+        fileURL: uploadedPdfBlob.url,
+        fileBlobKey: uploadedPdfBlob.pathname,
+        coverURL: coverUrl,
+        fileSize: pdfFile.size,
+
+      })
+
+      if(!book.success) {
+        throw new Error(
+          typeof book.error === 'string' ? book.error : 'Failed to create book. Please try again.',
+        )
+      }
+      if(book.alreadyExists){
+        toast.info(`A book with the title "${data.title}" already exists. Redirecting you to that book...`);
+        await removeUploadedFiles();
+        form.reset();
+        router.push(`/books/${book.data.slug}`);
+        return;
+      }
+
+      const segments = await saveBookSegments(book.data._id,userId, parsedPDF.content);
+      if(!segments.success){
+        throw new Error(
+          typeof segments.error === 'string'
+            ? segments.error
+            : 'Failed to save book segments. Please try again.',
+        )
+      }
+
+      form.reset();
+      toast.success('Book uploaded and processed successfully!')
+      router.push('/');
+
+
     } catch (error) {
-      console.error('Error submitting form:', error)
+      console.error(error);
+      toast.error(error instanceof Error ? error.message : 'An error occurred while processing your book. Please try again.')
+    } finally {
       setIsLoading(false)
     }
+
+    
   }
 
   const handleSubmit = form.handleSubmit(onSubmit)
@@ -255,7 +380,7 @@ const UploadForm = () => {
                   <label
                     key={voice.id}
                     className={`voice-selector-option ${
-                      form.watch('voiceId') === voice.id
+                      form.watch('persona') === voice.id
                         ? 'voice-selector-option-selected'
                         : 'voice-selector-option-default'
                     }`}
@@ -263,7 +388,7 @@ const UploadForm = () => {
                     <input
                       type="radio"
                       value={voice.id}
-                      {...form.register('voiceId')}
+                      {...form.register('persona')}
                       className="hidden"
                     />
                     <div className="flex flex-col">
@@ -289,7 +414,7 @@ const UploadForm = () => {
                   <label
                     key={voice.id}
                     className={`voice-selector-option ${
-                      form.watch('voiceId') === voice.id
+                      form.watch('persona') === voice.id
                         ? 'voice-selector-option-selected'
                         : 'voice-selector-option-default'
                     }`}
@@ -297,7 +422,7 @@ const UploadForm = () => {
                     <input
                       type="radio"
                       value={voice.id}
-                      {...form.register('voiceId')}
+                      {...form.register('persona')}
                       className="hidden"
                     />
                     <div className="flex flex-col">
@@ -313,9 +438,9 @@ const UploadForm = () => {
               </div>
             </div>
 
-            {form.formState.errors.voiceId && (
+            {form.formState.errors.persona && (
               <p className="text-red-500 text-sm mt-2">
-                {form.formState.errors.voiceId.message}
+                {form.formState.errors.persona.message}
               </p>
             )}
           </div>
